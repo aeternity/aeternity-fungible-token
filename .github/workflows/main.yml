@@ -12,11 +12,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@master
-      - name: Use Node.js 14.x
+      - name: Use Node.js 16.x
         uses: actions/setup-node@v1
         with:
-          node-version: 14.x
+          node-version: 16.x
       - run: npm install -g @aeternity/aeproject
       - run: npm ci
-      - run: aeproject env --nodeVersion v6.3.0 --compilerVersion v6.0.2
+      - run: aeproject env
       - run: aeproject test

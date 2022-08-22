@@ -14,43 +14,28 @@
  *  OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
  *  PERFORMANCE OF THIS SOFTWARE.
  */
-const chai = require('chai');
-const assert = chai.assert;
+const {assert} = require('chai');
+const {utils, wallets} = require('@aeternity/aeproject');
 
-const NETWORKS = require('../config/network.json');
-const NETWORK_NAME = 'local';
-
-const { defaultWallets: wallets } = require('../config/wallets.json');
-
-const contractUtils = require('../utils/contract-utils');
-const { Universal, Node, MemoryAccount } = require('@aeternity/aepp-sdk');
 const FUNGIBLE_TOKEN_SOURCE = './contracts/fungible-token.aes';
 
 describe('Fungible Token Contract', () => {
-  let contract, client, contractContent, contractFilesystem;
+  let contract, aeSdk, contractContent, contractFilesystem;
 
   before(async () => {
-    const node = await Node({ url: NETWORKS[NETWORK_NAME].nodeUrl });
-    client = await Universal({
-      nodes: [{ name: NETWORK_NAME, instance: node }],
-      compilerUrl: NETWORKS[NETWORK_NAME].compilerUrl,
-      accounts: [
-        MemoryAccount({ keypair: wallets[0] }),
-        MemoryAccount({ keypair: wallets[1] }),
-        MemoryAccount({ keypair: wallets[2] }),
-        MemoryAccount({ keypair: wallets[3] }),
-      ],
-      address: wallets[0].publicKey,
-    });
+    aeSdk = await utils.getSdk();
+
     try {
       // a filesystem object must be passed to the compiler if the contract uses custom includes
-      contractFilesystem = contractUtils.getFilesystem(FUNGIBLE_TOKEN_SOURCE);
+      contractFilesystem = utils.getFilesystem(FUNGIBLE_TOKEN_SOURCE);
       // get content of contract
-      contractContent = contractUtils.getContractContent(FUNGIBLE_TOKEN_SOURCE);
+      contractContent = utils.getContractContent(FUNGIBLE_TOKEN_SOURCE);
       // initialize the contract instance
-      contract = await client.getContractInstance(contractContent, {
-        contractFilesystem,
+      contract = await aeSdk.getContractInstance({
+        source: contractContent,
+        fileSystem: contractFilesystem,
       });
+
       const init = await contract.deploy([
         'AE Test Token',
         0,
@@ -64,16 +49,23 @@ describe('Fungible Token Contract', () => {
     }
   });
 
+  const getNewContractInstance = () => aeSdk.getContractInstance({
+    source: contractContent,
+    fileSystem: contractFilesystem,
+  });
+
   beforeEach(async () => {
     // initialize the contract instance
-    contract = await client.getContractInstance(contractContent, {
-      contractFilesystem,
+    contract = await aeSdk.getContractInstance({
+      source: contractContent,
+      fileSystem: contractFilesystem,
     });
     const init = await contract.deploy(['AE Test Token', 0, 'AETT', undefined]);
     assert.equal(init.result.returnType, 'ok', 'Contract was not deployed.');
   });
 
   it('Deploy Basic Token', async () => {
+    contract = await getNewContractInstance();
     const deploy = await contract.deploy([
       'AE Test Token',
       0,
@@ -84,6 +76,7 @@ describe('Fungible Token Contract', () => {
   });
 
   it('Deploy Basic Token: With initial balance', async () => {
+    contract = await getNewContractInstance();
     const deployFail = await contract
       .deploy(['AE Test Token', 0, 'AETT', -15])
       .catch((e) => e);
@@ -105,9 +98,7 @@ describe('Fungible Token Contract', () => {
   });
 
   it('Deploying Fungible Token Contract: Meta Information', async () => {
-    let deployTestContract = await client.getContractInstance(contractContent, {
-      contractFilesystem,
-    });
+    let deployTestContract = await getNewContractInstance();
 
     const deploy = await deployTestContract.deploy([
       'AE Test Token',
@@ -120,9 +111,10 @@ describe('Fungible Token Contract', () => {
     assert.deepEqual(metaInfo.decodedResult, {
       name: 'AE Test Token',
       symbol: 'AETT',
-      decimals: 0,
+      decimals: 0n,
     });
 
+    deployTestContract = await getNewContractInstance();
     const deployDecimals = await deployTestContract.deploy([
       'AE Test Token',
       10,
@@ -134,9 +126,10 @@ describe('Fungible Token Contract', () => {
     assert.deepEqual(metaInfoDecimals.decodedResult, {
       name: 'AE Test Token',
       symbol: 'AETT',
-      decimals: 10,
+      decimals: 10n,
     });
 
+    deployTestContract = await getNewContractInstance();
     const deployFail = await deployTestContract
       .deploy(['AE Test Token', -10, 'AETT', undefined])
       .catch((e) => e);
@@ -149,8 +142,9 @@ describe('Fungible Token Contract', () => {
   });
 
   it('Transfer: should transfer to other account', async () => {
-    let deployTestContract = await client.getContractInstance(contractContent, {
-      contractFilesystem,
+    let deployTestContract = await aeSdk.getContractInstance({
+      source: contractContent,
+      fileSystem: contractFilesystem,
     });
 
     const deploy = await deployTestContract.deploy([
@@ -172,17 +166,14 @@ describe('Fungible Token Contract', () => {
     assert.equal(total_supply.decodedResult, 100);
 
     const balances = await deployTestContract.methods.balances();
-    assert.deepEqual(balances.decodedResult, [
-      [wallets[0].publicKey, 58],
-      [wallets[1].publicKey, 42],
-    ]);
+    assert.deepEqual(balances.decodedResult, new Map([
+      [wallets[0].publicKey, 58n],
+      [wallets[1].publicKey, 42n],
+    ]));
   });
 
   it('Transfer: should NOT transfer negative value', async () => {
-    let deployTestContract = await client.getContractInstance(contractContent, {
-      contractFilesystem,
-    });
-
+    let deployTestContract = await getNewContractInstance();
     const deploy = await deployTestContract.deploy([
       'AE Test Token',
       0,
@@ -211,10 +202,7 @@ describe('Fungible Token Contract', () => {
   });
 
   it('Transfer: should NOT go below zero', async () => {
-    let deployTestContract = await client.getContractInstance(contractContent, {
-      contractFilesystem,
-    });
-
+    let deployTestContract = await getNewContractInstance();
     const deploy = await deployTestContract.deploy([
       'AE Test Token',
       0,
