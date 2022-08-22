@@ -14,49 +14,24 @@
  *  OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
  *  PERFORMANCE OF THIS SOFTWARE.
  */
-const chai = require('chai');
-const assert = chai.assert;
+const {assert} = require('chai');
+const {utils, wallets} = require('@aeternity/aeproject');
 
-const NETWORKS = require('../config/network.json');
-const NETWORK_NAME = 'local';
-
-const { defaultWallets: wallets } = require('../config/wallets.json');
-
-const {
-  Universal,
-  Crypto,
-  Bytes,
-  Node,
-  MemoryAccount,
-} = require('@aeternity/aepp-sdk');
-const blake2b = require('blake2b');
-
-const contractUtils = require('../utils/contract-utils');
 const FUNGIBLE_TOKEN_FULL_SOURCE = './contracts/fungible-token-full.aes';
 
 describe('Fungible Token Full Contract', () => {
-  let contract, client, contractContent, contractFilesystem;
+  let contract, aeSdk, contractContent, contractFilesystem;
 
   before(async () => {
-    const node = await Node({ url: NETWORKS[NETWORK_NAME].nodeUrl });
-    client = await Universal({
-      nodes: [{ name: NETWORK_NAME, instance: node }],
-      compilerUrl: NETWORKS[NETWORK_NAME].compilerUrl,
-      accounts: [
-        MemoryAccount({ keypair: wallets[0] }),
-        MemoryAccount({ keypair: wallets[1] }),
-        MemoryAccount({ keypair: wallets[2] }),
-        MemoryAccount({ keypair: wallets[3] }),
-      ],
-      address: wallets[0].publicKey,
-    });
+    aeSdk = await utils.getSdk();
+
     try {
       // a filesystem object must be passed to the compiler if the contract uses custom includes
-      contractFilesystem = contractUtils.getFilesystem(
+      contractFilesystem = utils.getFilesystem(
         FUNGIBLE_TOKEN_FULL_SOURCE,
       );
       // get content of contract
-      contractContent = contractUtils.getContractContent(
+      contractContent = utils.getContractContent(
         FUNGIBLE_TOKEN_FULL_SOURCE,
       );
     } catch (err) {
@@ -65,18 +40,27 @@ describe('Fungible Token Full Contract', () => {
     }
   });
 
-  const hashTopic = (topic) =>
-    blake2b(32).update(Buffer.from(topic)).digest('hex');
-  const topicHashFromResult = (result) =>
-    Bytes.toBytes(result.result.log[0].topics[0], true).toString('hex');
+  const getNewContractInstance = () => aeSdk.getContractInstance({
+    source: contractContent,
+    fileSystem: contractFilesystem,
+  });
 
   beforeEach(async () => {
     // initialize the contract instance
-    contract = await client.getContractInstance(contractContent, {
-      contractFilesystem,
+    contract = await aeSdk.getContractInstance({
+      source: contractContent,
+      fileSystem: contractFilesystem,
     });
     const init = await contract.deploy(['AE Test Token', 0, 'AETT', undefined]);
     assert.equal(init.result.returnType, 'ok', 'Contract was not deployed.');
+
+    // create a snapshot of the blockchain state
+    await utils.createSnapshot(aeSdk);
+  });
+
+  // after each test roll back to initial state
+  afterEach(async () => {
+    await utils.rollbackSnapshot(aeSdk);
   });
 
   it('Fungible Token Contract: Return Extensions', async () => {
@@ -89,9 +73,7 @@ describe('Fungible Token Full Contract', () => {
   });
 
   it('Deploying Fungible Token Contract: Meta Information', async () => {
-    let deployTestContract = await client.getContractInstance(contractContent, {
-      contractFilesystem,
-    });
+    let deployTestContract = await getNewContractInstance();
 
     const deploy = await deployTestContract.deploy([
       'AE Test Token',
@@ -106,11 +88,12 @@ describe('Fungible Token Full Contract', () => {
       {
         name: 'AE Test Token',
         symbol: 'AETT',
-        decimals: 0,
+        decimals: 0n,
       },
       'Meta info does not match.',
     );
 
+    deployTestContract = await getNewContractInstance();
     const deployDecimals = await deployTestContract.deploy([
       'AE Test Token',
       10,
@@ -128,11 +111,12 @@ describe('Fungible Token Full Contract', () => {
       {
         name: 'AE Test Token',
         symbol: 'AETT',
-        decimals: 10,
+        decimals: 10n,
       },
       'Meta info does not match.',
     );
 
+    deployTestContract = await getNewContractInstance();
     const deployFail = await deployTestContract
       .deploy(['AE Test Token', -10, 'AETT', undefined])
       .catch((e) => e);
@@ -141,19 +125,16 @@ describe('Fungible Token Full Contract', () => {
 
   it('Fungible Token Contract: Mint Tokens', async () => {
     const mint = await contract.methods.mint(wallets[0].publicKey, 10);
-    assert.equal(topicHashFromResult(mint), hashTopic('Mint'));
-    assert.equal(
-      Crypto.addressFromDecimal(mint.result.log[0].topics[1]),
-      wallets[0].publicKey,
-    );
-    assert.equal(mint.result.log[0].topics[2], 10);
+    assert.equal(mint.decodedEvents[0].name, 'Mint');
+    assert.equal(mint.decodedEvents[0].args[0], wallets[0].publicKey);
+    assert.equal(mint.decodedEvents[0].args[1], 10);
     assert.equal(mint.result.returnType, 'ok');
 
     const totalSupply = await contract.methods.total_supply();
-    assert.deepEqual(totalSupply.decodedResult, 10);
+    assert.deepEqual(totalSupply.decodedResult, 10n);
 
     const balance = await contract.methods.balance(wallets[0].publicKey);
-    assert.equal(balance.decodedResult, 10);
+    assert.equal(balance.decodedResult, 10n);
 
     const mintFailAmount = await contract.methods
       .mint(wallets[0].publicKey, -10)
@@ -162,7 +143,7 @@ describe('Fungible Token Full Contract', () => {
 
     const mintFailOwner = await contract.methods
       .mint(wallets[1].publicKey, 10, {
-        onAccount: wallets[1].publicKey,
+        onAccount: utils.getDefaultAccounts()[1],
       })
       .catch((e) => e);
     assert.include(mintFailOwner.message, 'ONLY_OWNER_CALL_ALLOWED');
@@ -172,18 +153,15 @@ describe('Fungible Token Full Contract', () => {
     await contract.methods.mint(wallets[0].publicKey, 10);
 
     const burn = await contract.methods.burn(5);
-    assert.equal(topicHashFromResult(burn), hashTopic('Burn'));
-    assert.equal(
-      Crypto.addressFromDecimal(burn.result.log[0].topics[1]),
-      wallets[0].publicKey,
-    );
-    assert.equal(burn.result.log[0].topics[2], 5);
+    assert.equal(burn.decodedEvents[0].name, 'Burn');
+    assert.equal(burn.decodedEvents[0].args[0], wallets[0].publicKey);
+    assert.equal(burn.decodedEvents[0].args[1], 5);
     assert.equal(burn.result.returnType, 'ok');
 
     const totalSupply = await contract.methods.total_supply();
-    assert.deepEqual(totalSupply.decodedResult, 5);
+    assert.deepEqual(totalSupply.decodedResult, 5n);
     const balance = await contract.methods.balance(wallets[0].publicKey);
-    assert.equal(balance.decodedResult, 5);
+    assert.equal(balance.decodedResult, 5n);
 
     const burnFailAmount = await contract.methods.burn(-10).catch((e) => e);
     assert.include(burnFailAmount.message, 'NON_NEGATIVE_VALUE_REQUIRED');
@@ -194,16 +172,10 @@ describe('Fungible Token Full Contract', () => {
       wallets[1].publicKey,
       10,
     );
-    assert.equal(topicHashFromResult(create_allowance), hashTopic('Allowance'));
-    assert.equal(
-      Crypto.addressFromDecimal(create_allowance.result.log[0].topics[1]),
-      wallets[0].publicKey,
-    );
-    assert.equal(
-      Crypto.addressFromDecimal(create_allowance.result.log[0].topics[2]),
-      wallets[1].publicKey,
-    );
-    assert.equal(create_allowance.result.log[0].topics[3], 10);
+    assert.equal(create_allowance.decodedEvents[0].name, 'Allowance');
+    assert.equal(create_allowance.decodedEvents[0].args[0], wallets[0].publicKey);
+    assert.equal(create_allowance.decodedEvents[0].args[1], wallets[1].publicKey);
+    assert.equal(create_allowance.decodedEvents[0].args[2], 10);
     assert.equal(create_allowance.result.returnType, 'ok');
 
     const allowanceFailAmount = await contract.methods
@@ -223,7 +195,9 @@ describe('Fungible Token Full Contract', () => {
 
     const allowance_for_caller = await contract.methods.allowance_for_caller(
       wallets[0].publicKey,
-      { onAccount: wallets[1].publicKey },
+      {
+        onAccount: utils.getDefaultAccounts()[1],
+      },
     );
     assert.equal(allowance_for_caller.decodedResult, 10);
 
@@ -273,7 +247,9 @@ describe('Fungible Token Full Contract', () => {
       wallets[0].publicKey,
       wallets[1].publicKey,
       5,
-      { onAccount: wallets[1].publicKey },
+      {
+        onAccount: utils.getDefaultAccounts()[1],
+      },
     );
     const get_allowance_after = await contract.methods.allowance({
       from_account: wallets[0].publicKey,
@@ -351,13 +327,11 @@ describe('Fungible Token Full Contract', () => {
 
     const total_supply = await contract.methods.total_supply();
     assert.equal(total_supply.decodedResult, 10);
+
     const swap = await contract.methods.swap();
-    assert.equal(topicHashFromResult(swap), hashTopic('Swap'));
-    assert.equal(
-      Crypto.addressFromDecimal(swap.result.log[0].topics[1]),
-      wallets[0].publicKey,
-    );
-    assert.equal(swap.result.log[0].topics[2], 10);
+    assert.equal(swap.decodedEvents[0].name, 'Swap');
+    assert.equal(swap.decodedEvents[0].args[0], wallets[0].publicKey);
+    assert.equal(swap.decodedEvents[0].args[1], 10);
 
     const check_swap = await contract.methods.check_swap(wallets[0].publicKey);
     assert.equal(check_swap.decodedResult, 10);
@@ -368,7 +342,7 @@ describe('Fungible Token Full Contract', () => {
     assert.equal(total_supply_after.decodedResult, 0);
 
     const swapped = await contract.methods.swapped();
-    assert.deepEqual(swapped.decodedResult, [[wallets[0].publicKey, 10]]);
+    assert.deepEqual(swapped.decodedResult, new Map([[wallets[0n].publicKey, 10n]]));
   });
 
   it('Fungible Token Contract: Quickcheck Discovery 2: 0 Allowance X Transfer', async () => {

@@ -14,23 +14,8 @@
  *  OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
  *  PERFORMANCE OF THIS SOFTWARE.
  */
-const chai = require('chai');
-const assert = chai.assert;
-
-const NETWORKS = require('../config/network.json');
-const NETWORK_NAME = 'local';
-
-const { defaultWallets: wallets } = require('../config/wallets.json');
-
-const contractUtils = require('../utils/contract-utils');
-const {
-  Universal,
-  Node,
-  Crypto,
-  Bytes,
-  MemoryAccount,
-} = require('@aeternity/aepp-sdk');
-const blake2b = require('blake2b');
+const {assert} = require('chai');
+const {utils, wallets} = require('@aeternity/aeproject');
 
 const FUNGIBLE_TOKEN_FULL_SOURCE = './contracts/fungible-token-full.aes';
 const FUNGIBLE_TOKEN_MIGRATION_SOURCE =
@@ -39,41 +24,31 @@ const FUNGIBLE_TOKEN_MIGRATION_SOURCE =
 describe('Fungible Token Migration Contract', () => {
   let contract,
     migrationTokenContract,
-    client,
+    aeSdk,
     contractContent,
     contractFilesystem,
     migrationContractContent,
     migrationContractFilesystem;
 
   before(async () => {
-    const node = await Node({ url: NETWORKS[NETWORK_NAME].nodeUrl });
-    client = await Universal({
-      nodes: [{ name: NETWORK_NAME, instance: node }],
-      compilerUrl: NETWORKS[NETWORK_NAME].compilerUrl,
-      accounts: [
-        MemoryAccount({ keypair: wallets[0] }),
-        MemoryAccount({ keypair: wallets[1] }),
-        MemoryAccount({ keypair: wallets[2] }),
-        MemoryAccount({ keypair: wallets[3] }),
-      ],
-      address: wallets[0].publicKey,
-    });
+    aeSdk = await utils.getSdk();
+
     try {
       // a filesystem object must be passed to the compiler if the contract uses custom includes
-      contractFilesystem = contractUtils.getFilesystem(
+      contractFilesystem = utils.getFilesystem(
         FUNGIBLE_TOKEN_FULL_SOURCE,
       );
       // get content of contract
-      contractContent = contractUtils.getContractContent(
+      contractContent = utils.getContractContent(
         FUNGIBLE_TOKEN_FULL_SOURCE,
       );
 
       // a filesystem object must be passed to the compiler if the contract uses custom includes
-      migrationContractFilesystem = contractUtils.getFilesystem(
+      migrationContractFilesystem = utils.getFilesystem(
         FUNGIBLE_TOKEN_MIGRATION_SOURCE,
       );
       // get content of contract
-      migrationContractContent = contractUtils.getContractContent(
+      migrationContractContent = utils.getContractContent(
         FUNGIBLE_TOKEN_MIGRATION_SOURCE,
       );
     } catch (err) {
@@ -82,14 +57,10 @@ describe('Fungible Token Migration Contract', () => {
     }
   });
 
-  const hashTopic = (topic) =>
-    blake2b(32).update(Buffer.from(topic)).digest('hex');
-  const topicHashFromResult = (result) =>
-    Bytes.toBytes(result.result.log[0].topics[0], true).toString('hex');
-
   it('Fungible Token Contract: Deploy token to be migrated', async () => {
-    contract = await client.getContractInstance(contractContent, {
-      contractFilesystem,
+    contract = await aeSdk.getContractInstance({
+      source: contractContent,
+      fileSystem: contractFilesystem,
     });
     const deploy = await contract.deploy([
       'AE Test Token',
@@ -109,12 +80,9 @@ describe('Fungible Token Migration Contract', () => {
   it('Fungible Token Contract: Swap', async () => {
     await contract.methods.mint(wallets[0].publicKey, 10);
     const swap = await contract.methods.swap();
-    assert.equal(topicHashFromResult(swap), hashTopic('Swap'));
-    assert.equal(
-      Crypto.addressFromDecimal(swap.result.log[0].topics[1]),
-      wallets[0].publicKey,
-    );
-    assert.equal(swap.result.log[0].topics[2], 10);
+    assert.equal(swap.decodedEvents[0].name, 'Swap');
+    assert.equal(swap.decodedEvents[0].args[0], wallets[0].publicKey);
+    assert.equal(swap.decodedEvents[0].args[1], 10);
 
     const check_swap = await contract.methods.check_swap(wallets[0].publicKey);
     assert.equal(check_swap.decodedResult, 10);
@@ -123,9 +91,10 @@ describe('Fungible Token Migration Contract', () => {
   });
 
   it('Migration Token: Initialize Token to be migrated to', async () => {
-    migrationTokenContract = await client
-      .getContractInstance(migrationContractContent, {
-        contractFilesystem: migrationContractFilesystem,
+    migrationTokenContract = await aeSdk
+      .getContractInstance({
+        source: migrationContractContent,
+        fileSystem: migrationContractFilesystem,
       })
       .catch(console.error);
 
@@ -139,18 +108,17 @@ describe('Fungible Token Migration Contract', () => {
     assert.equal(check_swap.decodedResult, 10);
 
     const migrate = await migrationTokenContract.methods.migrate();
-    assert.equal(topicHashFromResult(migrate), hashTopic('Mint'));
-    assert.equal(
-      Crypto.addressFromDecimal(migrate.result.log[0].topics[1]),
-      wallets[0].publicKey,
-    );
-    assert.equal(migrate.result.log[0].topics[2], 10);
+    assert.equal(migrate.decodedEvents[0].name, 'Mint');
+    assert.equal(migrate.decodedEvents[0].args[0], wallets[0].publicKey);
+    assert.equal(migrate.decodedEvents[0].args[1], 10);
     assert.equal(migrate.result.returnType, 'ok');
   });
 
   it('Migration Token: User with no swapped tokens', async () => {
     const migrate = await migrationTokenContract.methods
-      .migrate({ onAccount: wallets[1].publicKey })
+      .migrate({
+        onAccount: utils.getDefaultAccounts()[1],
+      })
       .catch((e) => e);
     assert.include(migrate.message, 'MIGRATION_AMOUNT_NOT_GREATER_ZERO');
   });
