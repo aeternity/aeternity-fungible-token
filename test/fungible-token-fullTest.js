@@ -202,15 +202,15 @@ describe('Fungible Token Full Contract', () => {
     assert.equal(allowance_for_caller.decodedResult, 10);
 
     const allowances = await contract.methods.allowances();
-    assert.deepEqual(allowances.decodedResult, [
+    assert.deepEqual(allowances.decodedResult, new Map([
       [
         {
           from_account: wallets[0].publicKey,
           for_account: wallets[1].publicKey,
         },
-        10,
+        10n,
       ],
-    ]);
+    ]));
   });
 
   it('Fungible Token Contract: Increase Allowance', async () => {
@@ -258,10 +258,10 @@ describe('Fungible Token Full Contract', () => {
     assert.equal(get_allowance_after.decodedResult, 5);
 
     const balances = await contract.methods.balances();
-    assert.deepEqual(balances.decodedResult, [
-      [wallets[0].publicKey, 5],
-      [wallets[1].publicKey, 5],
-    ]);
+    assert.deepEqual(balances.decodedResult, new Map([
+      [wallets[0].publicKey, 5n],
+      [wallets[1].publicKey, 5n],
+    ]));
   });
 
   it('Fungible Token Contract: Transfer Allowance (should fail)', async () => {
