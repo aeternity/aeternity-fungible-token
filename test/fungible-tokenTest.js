@@ -73,6 +73,9 @@ describe('Fungible Token Contract', () => {
       undefined,
     ]);
     assert.equal(deploy.result.returnType, 'ok', 'Contract was not deployed.');
+    const decodedEvents = contract.decodeEvents(deploy.result.log)
+    assert.equal(decodedEvents.length, 0);
+
   });
 
   it('Deploy Basic Token: With initial balance', async () => {
@@ -82,8 +85,13 @@ describe('Fungible Token Contract', () => {
       .catch((e) => e);
     assert.include(deployFail.message, 'NON_NEGATIVE_VALUE_REQUIRED');
 
-    const deploy = await contract.deploy(['AE Test Token', 0, 'AETT', 15]);
+    const deploy = await contract.methods.init('AE Test Token', 0, 'AETT', 15);
     assert.equal(deploy.result.returnType, 'ok', 'Contract was not deployed.');
+
+    const decodedEvents = contract.decodeEvents(deploy.result.log)
+    assert.equal(decodedEvents[0].name, 'Mint');
+    assert.equal(decodedEvents[0].args[0], wallets[0].publicKey);
+    assert.equal(decodedEvents[0].args[1], 15);
 
     const balance = await contract.methods.balance(wallets[0].publicKey);
     assert.equal(balance.decodedResult, 15);
