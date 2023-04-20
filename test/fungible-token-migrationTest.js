@@ -58,56 +58,56 @@ describe('Fungible Token Migration Contract', () => {
   });
 
   it('Fungible Token Contract: Deploy token to be migrated', async () => {
-    contract = await aeSdk.getContractInstance({
-      source: contractContent,
+    contract = await aeSdk.initializeContract({
+      sourceCode: contractContent,
       fileSystem: contractFilesystem,
     });
-    const deploy = await contract.deploy([
+    const deploy = await contract.init(
       'AE Test Token',
       0,
       'AETT',
       undefined,
-    ]);
+    );
     assert.equal(deploy.result.returnType, 'ok', 'Contract was not deployed.');
   });
 
   it('Fungible Token Contract: Return Extensions', async () => {
-    const aex9Extensions = await contract.methods.aex9_extensions();
+    const aex9Extensions = await contract.aex9_extensions();
     assert.include(aex9Extensions.decodedResult, 'swappable');
     assert.include(aex9Extensions.decodedResult, 'mintable');
   });
 
   it('Fungible Token Contract: Swap', async () => {
-    await contract.methods.mint(wallets[0].publicKey, 10);
-    const swap = await contract.methods.swap();
+    await contract.mint(wallets[0].publicKey, 10);
+    const swap = await contract.swap();
     assert.equal(swap.decodedEvents[0].name, 'Swap');
     assert.equal(swap.decodedEvents[0].args[0], wallets[0].publicKey);
     assert.equal(swap.decodedEvents[0].args[1], 10);
 
-    const check_swap = await contract.methods.check_swap(wallets[0].publicKey);
+    const check_swap = await contract.check_swap(wallets[0].publicKey);
     assert.equal(check_swap.decodedResult, 10);
-    const balance = await contract.methods.balance(wallets[0].publicKey);
+    const balance = await contract.balance(wallets[0].publicKey);
     assert.equal(balance.decodedResult, 0);
   });
 
   it('Migration Token: Initialize Token to be migrated to', async () => {
     migrationTokenContract = await aeSdk
-      .getContractInstance({
-        source: migrationContractContent,
+      .initializeContract({
+        sourceCode: migrationContractContent,
         fileSystem: migrationContractFilesystem,
       })
       .catch(console.error);
 
     const deploy = await migrationTokenContract
-      .deploy(['AE Test Token', 0, 'AETT', contract.deployInfo.address])
+      .init('AE Test Token', 0, 'AETT', contract.$options.address)
       .catch(console.error);
 
     assert.equal(deploy.result.returnType, 'ok', 'Contract was not deployed.');
 
-    const check_swap = await contract.methods.check_swap(wallets[0].publicKey);
+    const check_swap = await contract.check_swap(wallets[0].publicKey);
     assert.equal(check_swap.decodedResult, 10);
 
-    const migrate = await migrationTokenContract.methods.migrate();
+    const migrate = await migrationTokenContract.migrate();
     assert.equal(migrate.decodedEvents[0].name, 'Mint');
     assert.equal(migrate.decodedEvents[0].args[0], wallets[0].publicKey);
     assert.equal(migrate.decodedEvents[0].args[1], 10);
@@ -115,7 +115,7 @@ describe('Fungible Token Migration Contract', () => {
   });
 
   it('Migration Token: User with no swapped tokens', async () => {
-    const migrate = await migrationTokenContract.methods
+    const migrate = await migrationTokenContract
       .migrate({
         onAccount: utils.getDefaultAccounts()[1],
       })
@@ -124,7 +124,7 @@ describe('Fungible Token Migration Contract', () => {
   });
 
   it('Migration Token: User already migrated', async () => {
-    const migrate = await migrationTokenContract.methods
+    const migrate = await migrationTokenContract
       .migrate()
       .catch((e) => e);
     assert.include(migrate.message, 'ACCOUNT_ALREADY_MIGRATED');
