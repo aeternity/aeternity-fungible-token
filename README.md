@@ -1,6 +1,6 @@
 # Aeternity Fungible Token
 
-![Build Status](https://github.com/mradkov/aeternity-fungible-token/actions/workflows/main.yml/badge.svg?branch=master)
+![Build Status](https://github.com/aeternity/aeternity-fungible-token/actions/workflows/main.yml/badge.svg?branch=master)
 
 This is an example reference implementation of the proposed aeternity fungible token standard (AEX-9).
 
@@ -438,7 +438,7 @@ Swap(address, int)
 There are several implementations available at the moment, but they lack a thing or two (that is why this standard is being proposed).
 
 Example implementations:
-- [(REFERENCE) Aeternity Sophia Fungible Token](https://github.com/mradkov/aeternity-fungible-token/blob/master/contracts/fungible-token.aes)
+- [(REFERENCE) Aeternity Sophia Fungible Token](https://github.com/aeternity/aeternity-fungible-token/blob/master/contracts/fungible-token.aes)
 - [(OUTDATED) Fungible token implementation example](https://github.com/aeternity/aepp-sophia-examples/blob/master/libraries/FungibleToken/contracts/fungible-token.aes)
 - [(OUTDATED) ERC20 Sophia Translation](https://github.com/aeternity/aesophia/blob/master/test/contracts/erc20_token.aes)
 
