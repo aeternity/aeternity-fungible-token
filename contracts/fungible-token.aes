@@ -52,9 +52,9 @@ contract FungibleToken =
 
   // Create a fungible token with
   // the following `name` `symbol` and `decimals`
-  // and set the inital smart contract state
+  // and set the initial smart contract state
   entrypoint init(name: string, decimals : int, symbol : string, initial_owner_balance : option(int)) =
-    // If the `name` lenght is less than 1 symbol abort the execution
+    // If the `name` length is less than 1 symbol abort the execution
     require(String.length(name) >= 1, "STRING_TOO_SHORT_NAME")
     // If the `symbol` length is less than 1 symbol abort the execution
     require(String.length(symbol) >= 1, "STRING_TOO_SHORT_SYMBOL")
