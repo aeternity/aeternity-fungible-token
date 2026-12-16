@@ -345,7 +345,7 @@ describe('Fungible Token Full Contract', () => {
     assert.deepEqual(swapped.decodedResult, new Map([[wallets[0n].publicKey, 10n]]));
   });
 
-  it('Fungible Token Contract: Quickcheck Discovery 2: 0 Allowance X Transfer', async () => {
+  it('Fungible Token Contract: QuickCheck Discovery 2: 0 Allowance X Transfer', async () => {
     const total_supply = await contract.total_supply();
     assert.equal(total_supply.decodedResult, 0);
 

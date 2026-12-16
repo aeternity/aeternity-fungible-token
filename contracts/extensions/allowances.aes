@@ -19,7 +19,7 @@
 // DO NEVER USE THIS WITHOUT SECURITY AUDIT FIRST
 
 
-  // This defines the state of type record encapsulating the conract's mutable state
+  // This defines the state of type record encapsulating the contract's mutable state
   record state =
     { allowances : allowances }  // owner of account approves the transfer of an amount to another account
 
@@ -33,7 +33,7 @@
   // and events that will be emitted on changes
   datatype event = Allowance(address, address, int)
 
-  // and set the inital smart contract state
+  // and set the initial smart contract state
   entrypoint init() =
     { allowances = {} }
 
@@ -74,7 +74,7 @@
   // This function will abort and fail if called again when there is allowance
   // already set for these particular accounts pair.
   stateful entrypoint create_allowance(for_account: address, value: int) =
-    // Chcek if the passed value is not negative
+    // Check if the passed value is not negative
     require_non_negative_value(value)
     // Set the allowance account pair in the memory variable
     let allowance_accounts = { from_account = Call.caller, for_account = for_account }

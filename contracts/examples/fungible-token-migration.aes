@@ -28,7 +28,7 @@ contract interface MigrateToken =
 /// @title - Fungible token example for migration
 main contract FungibleTokenMigration =
 
-  // This defines the state of type record encapsulating the conract's mutable state
+  // This defines the state of type record encapsulating the contract's mutable state
   record state =
     { owner        : address      // the smart contract's owner address
     , total_supply : int          // total token supply
@@ -60,9 +60,9 @@ main contract FungibleTokenMigration =
 
   // Create a fungible token with
   // the following `name` `symbol` and `decimals`
-  // and set the inital smart contract state
+  // and set the initial smart contract state
   entrypoint init(name: string, decimals : int, symbol : string, migrate_from : MigrateToken) =
-    // If the `name` lenght is less than 1 symbol abort the execution
+    // If the `name` length is less than 1 symbol abort the execution
     require(String.length(name) >= 1, "STRING_TOO_SHORT_NAME")
     // If the `symbol` length is less than 1 symbol abort the execution
     require(String.length(symbol) >= 1, "STRING_TOO_SHORT_SYMBOL")
